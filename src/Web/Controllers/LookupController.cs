@@ -1,5 +1,4 @@
 using System.Data;
-using System.Globalization;
 using System.Text.RegularExpressions;
 using Infrastructure.Persistence.Context;
 using Microsoft.AspNetCore.Authorization;
@@ -12,7 +11,7 @@ namespace Web.Controllers;
 [Authorize]
 public sealed class LookupController : BaseApiController
 {
-    private static readonly Regex MobilePattern = new(@"^09\\d{9}$", RegexOptions.Compiled);
+    private static readonly Regex MobilePattern = new(@"^09\d{9}$", RegexOptions.Compiled);
 
     private readonly ApplicationDbContext _dbContext;
 
@@ -39,9 +38,6 @@ public sealed class LookupController : BaseApiController
         if (!isMobile && value.Length > 200)
             return BadRequest(new { message = "نام نمی‌تواند بیشتر از ۲۰۰ کاراکتر باشد." });
 
-        if (isMobile && !long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out _))
-            return BadRequest(new { message = "شماره موبایل معتبر نیست." });
-
         var connection = _dbContext.Database.GetDbConnection();
         var shouldCloseConnection = connection.State != ConnectionState.Open;
 
@@ -57,17 +53,9 @@ public sealed class LookupController : BaseApiController
 
             var parameter = command.CreateParameter();
             parameter.ParameterName = isMobile ? "@Mobile" : "@FullName";
-            if (isMobile)
-            {
-                parameter.DbType = DbType.Int64;
-                parameter.Value = long.Parse(value!, NumberStyles.None, CultureInfo.InvariantCulture);
-            }
-            else
-            {
-                parameter.DbType = DbType.String;
-                parameter.Size = 200;
-                parameter.Value = value!;
-            }
+            parameter.DbType = DbType.String;
+            parameter.Size = isMobile ? 11 : 200;
+            parameter.Value = value;
 
             command.Parameters.Add(parameter);
 
