@@ -1,0 +1,19 @@
+@Web_HostAddress = http://localhost:5289
+
+GET {{Web_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
+
+# Endpoint for the "restart raffle" button. Existing RaffleWinner records are retained,
+# but their members are eligible again regardless of excludePrevious in the request.
+POST {{Web_HostAddress}}/api/raffles/restart
+Content-Type: application/json
+
+{
+  "winnerCount": 3,
+  "weighted": true,
+  "minScore": 0
+}
+
+###

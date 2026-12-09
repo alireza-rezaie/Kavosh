@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <title>راهنمای منطق انتخاب برندگان</title>
+  <style>
+    @page { size: A4; margin: 16mm 15mm 18mm; }
+    * { box-sizing: border-box; }
+    body { font-family: Tahoma, Arial, sans-serif; color: #18212f; font-size: 11.2pt; line-height: 1.95; }
+    h1 { color: #0d5c7a; font-size: 22pt; margin: 0 0 5mm; border-bottom: 2px solid #42a5c9; padding-bottom: 3mm; }
+    h2 { color: #0d5c7a; font-size: 15pt; margin: 8mm 0 3mm; page-break-after: avoid; }
+    h3 { color: #246d85; font-size: 12pt; margin: 5mm 0 2mm; page-break-after: avoid; }
+    p { margin: 0 0 3mm; }
+    ul { margin: 1mm 0 4mm; padding-right: 7mm; }
+    li { margin: 1.5mm 0; }
+    .meta { color: #52606d; font-size: 9.5pt; }
+    .notice { background: #eef8fc; border-right: 4px solid #42a5c9; padding: 3mm 4mm; margin: 4mm 0; }
+    .warning { background: #fff8e8; border-right: 4px solid #e0a12b; padding: 3mm 4mm; margin: 4mm 0; }
+    table { width: 100%; border-collapse: collapse; margin: 3mm 0 5mm; page-break-inside: avoid; }
+    th { background: #0d5c7a; color: white; font-weight: normal; }
+    th, td { border: 1px solid #b8c7cf; padding: 2.5mm; vertical-align: top; text-align: right; }
+    tr:nth-child(even) { background: #f6fafb; }
+    code { direction: ltr; unicode-bidi: embed; font-family: Consolas, monospace; font-size: 9pt; background: #edf2f4; padding: 0 .8mm; }
+    pre { direction: ltr; unicode-bidi: embed; text-align: left; white-space: pre-wrap; font-family: Consolas, monospace; font-size: 7.8pt; line-height: 1.45; background: #17212b; color: #e7edf2; padding: 4mm; border-radius: 2mm; overflow: hidden; page-break-inside: avoid; }
+    .formula { direction: ltr; text-align: center; font-family: Consolas, monospace; background: #f0f6f8; padding: 3mm; margin: 3mm 0; }
+    .flow { border: 1px solid #b8c7cf; padding: 3mm 4mm; background: #f9fcfd; page-break-inside: avoid; }
+    .flow span { color: #0d5c7a; font-weight: bold; }
+    .page-break { page-break-before: always; }
+  </style>
+</head>
+<body>
+  <h1>راهنمای منطق انتخاب برندگان قرعه‌کشی</h1>
+  <p class="meta">پروژه: BaleApi • مبنای بررسی: کد موجود در مخزن • تاریخ تهیه: ۵ اکتبر ۲۰۲۶</p>
+
+  <div class="notice">
+    نتیجهٔ کوتاه: انتخاب‌کنندهٔ اصلی <code>RaffleCommandHandler</code> است. ابتدا کاربران واجد شرایط ساخته می‌شوند، سپس برنده‌ها به‌صورت تصادفی (وزنی یا مساوی) انتخاب می‌شوند و هر برنده در جدول <code>RaffleWinner</code> ثبت می‌گردد. جلوگیری از انتخاب برندگان قبلی اختیاری و وابسته به مقدار <code>ExcludePrevious</code> است.
+  </div>
+
+  <h2>۱. ورودی API و پارامترهای مؤثر</h2>
+  <p>در کنترلر حساب دو مسیر برای اجرای قرعه‌کشی وجود دارد: <code>POST /api/Account/Raffle</code> و مسیر هم‌نامِ سازگار با فرانت‌اند، <code>POST /api/raffles</code>. هر دو یک شیء <code>RaffleCommand</code> دریافت می‌کنند.</p>
+  <table>
+    <tr><th>فیلد</th><th>کارکرد واقعی در کد</th></tr>
+    <tr><td><code>WinnerCount</code></td><td>تعداد برندگان در همان اجرای قرعه‌کشی. باید بزرگ‌تر از صفر باشد و از تعداد کاربران واجد شرایط بیشتر نباشد.</td></tr>
+    <tr><td><code>Weighted</code></td><td>اگر <code>true</code> باشد، امتیاز وزن احتمال انتخاب است. اگر <code>false</code> باشد، همهٔ واجدان شرایط شانس برابر دارند.</td></tr>
+    <tr><td><code>ExcludePrevious</code></td><td>اگر <code>true</code> باشد، هر کاربری که حداقل یک رکورد در سابقهٔ برندگان دارد، پیش از قرعه‌کشی کنار گذاشته می‌شود.</td></tr>
+    <tr><td><code>MinScore</code></td><td>حداقل امتیاز لازم برای ورود به فهرست کاندیداها. مقدار منفی پذیرفته نمی‌شود.</td></tr>
+  </table>
+  <pre>{
+  "winnerCount": 3,
+  "weighted": true,
+  "excludePrevious": true,
+  "minScore": 10
+}</pre>
+
+  <h2>۲. امتیاز چگونه بر انتخاب اثر می‌گذارد؟</h2>
+  <h3>۲.۱. مرحلهٔ اول: فیلتر حداقل امتیاز</h3>
+  <p>در همهٔ حالت‌ها، فقط کاربرانی که شرط زیر را داشته باشند وارد فهرست اولیه می‌شوند:</p>
+  <div class="formula">member.Score ≥ request.MinScore</div>
+  <p>بنابراین حتی وقتی قرعه‌کشی غیر‌وزنی است، امتیاز می‌تواند با تعیین <code>MinScore</code> روی «واجد شرایط بودن» اثر بگذارد.</p>
+
+  <h3>۲.۲. حالت وزنی: <code>Weighted = true</code></h3>
+  <p>وزن هر کاربر برابر امتیاز غیرمنفی او است. اگر مجموع وزن‌ها مثبت باشد، بازه‌ای به طول مجموع امتیازها ساخته می‌شود و یک عدد تصادفی امن در آن بازه تولید می‌شود. کاربری انتخاب می‌شود که بازهٔ تجمعی‌اش آن عدد را پوشش دهد.</p>
+  <div class="formula">P(انتخاب کاربر i در یک نوبت) = Scoreᵢ / Σ Scoreᵢ</div>
+  <table>
+    <tr><th>کاربر</th><th>امتیاز</th><th>احتمال در انتخاب نخست</th></tr>
+    <tr><td>الف</td><td>10</td><td>10 / 40 = 25٪</td></tr>
+    <tr><td>ب</td><td>30</td><td>30 / 40 = 75٪</td></tr>
+  </table>
+  <p>اگر بیش از یک برنده خواسته شود، پس از هر انتخاب برنده از فهرست موقت حذف می‌شود؛ پس وزن‌ها و احتمال‌های انتخاب بعدی با کاربران باقی‌مانده دوباره محاسبه می‌شوند. در نتیجه یک کاربر در یک درخواست نمی‌تواند دو بار برنده شود.</p>
+  <div class="warning">اگر مجموع تمام وزن‌ها صفر باشد (مثلاً همهٔ امتیازهای واجدان شرایط صفر باشند)، کد به انتخاب تصادفی با شانس برابر برمی‌گردد. امتیاز منفی نیز در محاسبهٔ وزن با صفر جایگزین می‌شود؛ هرچند با <code>MinScore</code> معمولاً می‌توان پیش از آن فیلترش کرد.</div>
+
+  <h3>۲.۳. حالت غیر‌وزنی: <code>Weighted = false</code></h3>
+  <p>در این حالت <code>totalWeight</code> عمداً صفر قرار می‌گیرد و اندیس برنده با <code>RandomNumberGenerator.GetInt32</code> از میان اعضای فهرست انتخاب می‌شود. پس پس از اعمال <code>MinScore</code>، امتیاز بیشتر هیچ شانس اضافی ایجاد نمی‌کند.</p>
+
+  <h2>۳. انتخاب تصادفی و بدون تکرار در همان قرعه‌کشی</h2>
+  <div class="flow">
+    <span>۱. فیلتر امتیاز</span> ← <span>۲. حذف اختیاری برندگان قبلی</span> ← <span>۳. انتخاب تصادفی</span> ← <span>۴. حذف برنده از فهرست موقت</span> ← تکرار تا تکمیل تعداد درخواست‌شده ← <span>۵. ثبت تاریخچه</span>
+  </div>
+  <p>منبع تصادف، <code>System.Security.Cryptography.RandomNumberGenerator</code> است، نه <code>Random</code> معمولی. متد <code>GetSecureRandomInt64</code> نیز با روش rejection sampling از سوگیری ناشی از باقیماندهٔ تقسیم جلوگیری می‌کند؛ بنابراین برای انتخاب وزن‌دار، توزیع یکنواخت روی بازهٔ وزن‌ها حفظ می‌شود.</p>
+
+  <h2>۴. کاربران قبلی چگونه انتخاب نمی‌شوند؟</h2>
+  <p>هر برنده پس از اتمام انتخاب‌ها به‌شکل یک رکورد در جدول <code>RaffleWinner</code> ذخیره می‌شود. این جدول شامل شناسهٔ کاربر و زمان انتخاب است:</p>
+  <pre>public class RaffleWinner
+{
+    public int Id { get; set; }
+    public int MemberUserId { get; set; }
+    public DateTime DrawnAt { get; set; }
+}</pre>
+  <p>وقتی فراخواننده <code>ExcludePrevious: true</code> بفرستد، پرس‌وجوی کاندیداها این شرط را اضافه می‌کند:</p>
+  <pre>membersQuery = membersQuery.Where(member => !dbContext.Set&lt;RaffleWinner&gt;()
+    .Any(winner => winner.MemberUserId == member.Id));</pre>
+  <p>معنای آن این است: «فقط کاربری را نگه دار که هیچ رکورد برنده‌شدن قبلی با شناسهٔ او وجود نداشته باشد.» در SQL معمولاً به الگوی <code>NOT EXISTS</code> تبدیل می‌شود. روی <code>RaffleWinner.MemberUserId</code> نیز ایندکس وجود دارد، پس این بررسی برای سابقهٔ بزرگ‌تر نیز سریع‌تر انجام می‌شود.</p>
+  <div class="notice">این ممنوعیت همیشگی نیست: اگر <code>ExcludePrevious: false</code> باشد، کاربرِ قبلاً برنده دوباره می‌تواند برنده شود. مهاجرت <code>AllowRepeatRaffleWinners</code> نیز صراحتاً یکتابودن <code>MemberUserId</code> را از سطح دیتابیس برداشته تا ثبت چند برد تاریخی ممکن باشد.</div>
+
+  <h2>۵. بخش‌های اصلی کد</h2>
+  <p>منطق هسته‌ای در فایل زیر قرار دارد: <code>src/Application/Features/Account/Commands/Raffle/RaffleCommand.cs</code></p>
+  <pre>var membersQuery = dbContext.Set&lt;MemberUser&gt;()
+    .AsNoTracking()
+    .Where(member => member.Score >= request.MinScore);
+
+if (request.ExcludePrevious)
+{
+    membersQuery = membersQuery.Where(member => !dbContext.Set&lt;RaffleWinner&gt;()
+        .Any(winner => winner.MemberUserId == member.Id));
+}
+
+var members = await membersQuery.OrderBy(member => member.Id)
+    .ToListAsync(cancellationToken);</pre>
+  <pre>for (var i = 0; i &lt; request.WinnerCount; i++)
+{
+    var totalWeight = request.Weighted
+        ? members.Sum(member => Math.Max(0L, (long)member.Score))
+        : 0;
+    var winnerIndex = totalWeight == 0
+        ? RandomNumberGenerator.GetInt32(members.Count)
+        : GetWeightedWinnerIndex(members, totalWeight);
+
+    winners.Add(members[winnerIndex]);
+    members.RemoveAt(winnerIndex);
+}</pre>
+  <pre>await dbContext.Set&lt;RaffleWinner&gt;().AddRangeAsync(
+    winners.Select(winner => new RaffleWinner
+    {
+        MemberUserId = winner.Id,
+        DrawnAt = DateTime.UtcNow
+    }), cancellationToken);
+await dbContext.SaveChangesAsync(cancellationToken);</pre>
+
+  <h2>۶. کنترل‌های صحت و هم‌زمانی</h2>
+  <ul>
+    <li><code>WinnerCount</code> باید بزرگ‌تر از صفر و <code>MinScore</code> باید صفر یا بیشتر باشد.</li>
+    <li>اگر تعداد برندگان درخواستی از تعداد کاربران واجد شرایط بیشتر باشد، درخواست با خطای کسب‌وکاری رد می‌شود.</li>
+    <li>کل فرایند خواندن، انتخاب و ثبت در تراکنش با سطح <code>Serializable</code> اجرا می‌شود تا هم‌زمانی قرعه‌کشی‌ها با محافظت سخت‌گیرانه‌تری انجام شود.</li>
+    <li>برای جلوگیری از تکرار در یک اجرا، حذف از لیست در حافظه انجام می‌شود؛ برای جلوگیری میان اجراها، باید <code>ExcludePrevious</code> فعال باشد.</li>
+  </ul>
+
+  <h2>۷. جمع‌بندی عملی</h2>
+  <table>
+    <tr><th>هدف</th><th>تنظیم پیشنهادی</th><th>نتیجه</th></tr>
+    <tr><td>شانس بیشتر برای امتیاز بیشتر</td><td><code>Weighted=true</code></td><td>احتمال هر کاربر متناسب با امتیاز اوست.</td></tr>
+    <tr><td>شانس برابر، با حداقل کیفیت</td><td><code>Weighted=false</code> و تعیین <code>MinScore</code></td><td>فقط واجدان حداقل امتیاز وارد می‌شوند؛ سپس همه شانس برابر دارند.</td></tr>
+    <tr><td>عدم تکرار برندگان در کل سابقه</td><td><code>ExcludePrevious=true</code></td><td>هر کاربر دارای رکورد در <code>RaffleWinner</code> کنار گذاشته می‌شود.</td></tr>
+    <tr><td>امکان برد مجدد در قرعه‌کشی‌های بعدی</td><td><code>ExcludePrevious=false</code></td><td>تاریخچه ثبت می‌شود، اما برای حذف کاندیداها استفاده نمی‌شود.</td></tr>
+  </table>
+  <p class="meta">فایل‌های مرجع: RaffleCommand.cs، RaffleWinner.cs، RaffleWinnerConfiguration.cs، AccountController.cs و مهاجرت‌های ExcludePreviousRaffleWinners و AllowRepeatRaffleWinners.</p>
+</body>
+</html>
