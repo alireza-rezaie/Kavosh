@@ -1,14 +1,11 @@
-﻿using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity;
 
-namespace Domain.Entities.Identity
+namespace Domain.Entities.Identity;
+
+public class User : IdentityUser
 {
-    public class User : IdentityUser
-    {
-        public string DisplayName { get; set; }
-        public string NationalCode { get; set; }
+    public string DisplayName { get; set; }
+    public string NationalCode { get; set; }
 
-
-        public List<Address> Address { get; set; }
-        public ICollection<UserRole> UserRole { get; set; }
-    }
+    public ICollection<UserRole> UserRole { get; set; }
 }
