@@ -8,7 +8,7 @@ using Web.Common;
 
 namespace Web.Controllers;
 
-[Authorize]
+//[Authorize]
 public sealed class LookupController : BaseApiController
 {
     private static readonly Regex MobilePattern = new(@"^09\d{9}$", RegexOptions.Compiled);
